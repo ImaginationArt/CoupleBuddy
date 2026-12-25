@@ -1,0 +1,103 @@
+name: CoupleBuddy bauen und Web-Flasher veroeffentlichen
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Arduino CLI einrichten
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: ESP32 Core 3.3.10 und Bibliotheken installieren
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.10
+          arduino-cli lib install "GFX Library for Arduino" "SensorLib"
+
+      - name: CoupleBuddy Firmware kompilieren
+        run: |
+          arduino-cli compile \
+            --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=cdc" \
+            --export-binaries \
+            firmware/couplebuddy
+
+      - name: Web-Flasher-Seite und Manifest bauen
+        run: |
+          mkdir -p site/fw
+          cp web/index.html site/index.html
+          BUILD_DIR="firmware/couplebuddy/build/esp32.esp32.esp32s3"
+          if [ -f "$BUILD_DIR/couplebuddy.ino.merged.bin" ]; then
+            cp "$BUILD_DIR/couplebuddy.ino.merged.bin" site/fw/couplebuddy.merged.bin
+            cat > site/manifest.json << 'EOF'
+          {
+            "name": "CoupleBuddy (Valentinstag-Edition)",
+            "version": "1.0.0",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "parts": [
+                  { "path": "fw/couplebuddy.merged.bin", "offset": 0 }
+                ]
+              }
+            ]
+          }
+          EOF
+          else
+            cp "$BUILD_DIR/couplebuddy.ino.bootloader.bin" site/fw/bootloader.bin
+            cp "$BUILD_DIR/couplebuddy.ino.partitions.bin" site/fw/partitions.bin
+            cp "$BUILD_DIR/couplebuddy.ino.bin" site/fw/app.bin
+            BOOT_APP0=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -name "boot_app0.bin" | head -n 1)
+            cp "$BOOT_APP0" site/fw/boot_app0.bin
+            cat > site/manifest.json << 'EOF'
+          {
+            "name": "CoupleBuddy (Valentinstag-Edition)",
+            "version": "1.0.0",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "parts": [
+                  { "path": "fw/bootloader.bin", "offset": 0 },
+                  { "path": "fw/partitions.bin", "offset": 32768 },
+                  { "path": "fw/boot_app0.bin", "offset": 57344 },
+                  { "path": "fw/app.bin", "offset": 65536 }
+                ]
+              }
+            ]
+          }
+          EOF
+          fi
+
+      - name: GitHub Pages Artifact hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: GitHub Pages veroeffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
