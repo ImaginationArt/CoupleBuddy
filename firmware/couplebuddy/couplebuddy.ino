@@ -1,10 +1,10 @@
 // ===================================================================
-//  CoupleBuddy - Valentinstags-Edition (Firmware 1.0, DE / EN)
+//  CuddleBuddy - Valentinstags-Edition (Firmware 1.0, DE / EN)
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Verbindung: Reiner Direktfunk (ESP-NOW) von Buddy zu Buddy
 //              OHNE Bluetooth, OHNE WLAN-Passwort, OHNE Server/Cloud.
 //
-//  Bedienung am CoupleBuddy
+//  Bedienung am CuddleBuddy
 //   Streicheln (Augen-Seite)            = Freude (wenn Emotionen An & Akku > 20%)
 //   Kurzes Antippen (Augen-Seite)       = Suesses Reagieren (Herzen, Zwinkern ...)
 //   Schuetteln (QMI8658 IMU)            = Kringel-Augen (Schwindel-Effekt)
@@ -2359,7 +2359,7 @@ static void drawDayOverlay() {
     snprintf(buf, sizeof(buf), tr("KW %02d  |  %02d:%02d", "WK %02d  |  %02d:%02d"), isoWeekNumber(ti), ti.tm_hour, ti.tm_min);
     drawCentered(buf, 2, 242, COL_GREY);
   } else {
-    drawCentered("COUPLEBUDDY", 2, 58, COL_WHITE);
+    drawCentered("CUDDLEBUDDY", 2, 58, COL_WHITE);
     fHeart(CX, 168, 36.0f, gfx->color565(255, 78, 138));
   }
   char db[40];
@@ -2414,7 +2414,7 @@ static void drawSettingsPage(uint32_t now) {
   uint16_t cardBd = gfx->color565(74, 58, 82);
   uint16_t greenBd = gfx->color565(70, 220, 140);
   if (setPage == 0) {
-    drawCentered(tr("COUPLEBUDDY 1/2", "COUPLEBUDDY 1/2"), 2, 42, accent);
+    drawCentered(tr("CUDDLEBUDDY 1/2", "CUDDLEBUDDY 1/2"), 2, 42, accent);
     char pBtn[40];
     if (pairingActive) {
       int leftS = max(0, (int)((pairingUntil - now) / 1000));
