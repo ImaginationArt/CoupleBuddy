@@ -1695,160 +1695,39 @@ static void completeQuest(uint8_t kind, uint8_t slot, uint32_t now) {
 // ---------------------------------------------------- 3D-Augen, Mund & Romantische Extras
 static inline int sc(float v, float scale) { return max(1, (int)roundf(v * scale)); }
 
-static uint16_t eyeLut[256];
-static uint8_t eyeLutR = 0, eyeLutG = 0, eyeLutB = 0;
-static bool eyeLutReady = false;
-static float sqrtLut[256];
-static bool sqrtLutReady = false;
-
-static void buildEyeLut() {
-  if (!sqrtLutReady) {
-    for (int i = 0; i < 256; i++) {
-      float v = 1.0f - (float)i / 255.0f;
-      sqrtLut[i] = (v > 0.0f) ? sqrtf(v) : 0.0f;
-    }
-    sqrtLutReady = true;
-  }
-  Rgb c = eyeRgb();
-  if (eyeLutReady && c.r == eyeLutR && c.g == eyeLutG && c.b == eyeLutB) return;
-  eyeLutR = c.r; eyeLutG = c.g; eyeLutB = c.b;
-  float lum = (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) / 255.0f;
-  bool isWhiteLike = (lum > 0.85f);
-  for (int i = 0; i < 256; i++) {
-    float r, g, b;
-    if (i <= 180) {
-      float t = (float)i / 180.0f;
-      float m = 0.58f + 0.42f * t;
-      r = c.r * m;
-      g = c.g * m;
-      b = c.b * m;
-      if (isWhiteLike) {
-        float tint = 1.0f - t;
-        r *= (1.0f - 0.10f * tint);
-        g *= (1.0f - 0.05f * tint);
-        b = min(255.0f, b * (1.0f + 0.03f * tint));
-      }
-    } else {
-      float w = ((float)(i - 180) / 75.0f) * 0.42f;
-      r = c.r + (255.0f - c.r) * w;
-      g = c.g + (255.0f - c.g) * w;
-      b = c.b + (255.0f - c.b) * w;
-    }
-    eyeLut[i] = gfx->color565((uint8_t)constrain((int)roundf(r), 0, 255),
-                              (uint8_t)constrain((int)roundf(g), 0, 255),
-                              (uint8_t)constrain((int)roundf(b), 0, 255));
-  }
-  eyeLutReady = true;
-}
-
-static inline uint16_t scale565(uint16_t col, float f) {
-  int fi = constrain((int)roundf(f * 256.0f), 0, 256);
-  uint32_t r = (((col >> 11) & 0x1F) * fi) >> 8;
-  uint32_t g = (((col >> 5) & 0x3F) * fi) >> 8;
-  uint32_t b = ((col & 0x1F) * fi) >> 8;
-  return (uint16_t)((r << 11) | (g << 5) | b);
-}
-
-static void drawClosedSlit(int ex, int ey, int rx) {
-  buildEyeLut();
-  uint16_t col = eyeLut[210];
+static void drawClosedSlit(int ex, int ey, int rx, uint16_t c) {
   int hr = 2;
   int len = max(4, rx - hr);
-  fRect(ex - len, ey - hr, ex + len, ey + hr, col);
-  fCirc(ex - len, ey, hr, col);
-  fCirc(ex + len, ey, hr, col);
+  fRect(ex - len, ey - hr, ex + len, ey + hr, c);
+  fCirc(ex - len, ey, hr, c);
+  fCirc(ex + len, ey, hr, c);
 }
 
-static void drawSmooth3DEye(int ex, int ey, int rx, int ry, uint8_t shape, float lidVal) {
-  buildEyeLut();
+static void drawClassicEye(int ex, int ey, int rx, int ry, uint8_t shape, uint16_t c, float lidVal) {
   float effLid = constrain(lidVal, 0.0f, 1.0f);
-  int rxS = max(4, (int)roundf(rx * (1.0f + 0.07f * (1.0f - effLid))));
+  int rxS = max(4, (int)roundf(rx * (1.0f + 0.06f * (1.0f - effLid))));
   int ryS = max(3, (int)roundf(ry * effLid));
   if (ryS <= 4) {
-    drawClosedSlit(ex, ey, rxS);
+    drawClosedSlit(ex, ey, rxS, c);
     return;
   }
-
-  int yMin = max(-ryS, -ey);
-  int yMax = min(ryS, (int)H - 1 - ey);
-  float invRx = 1.0f / (float)rxS;
-  float invRy = 1.0f / (float)ryS;
-  bool isCapsule = (shape == 2 && ryS > rxS);
-  bool isCat = (shape == 3);
-  float capR = (float)rxS;
-  float mid = isCapsule ? (float)(ryS - rxS) : 0.0f;
-  float gOffX = constrain(gx * 0.004f, -0.14f, 0.14f);
-  float gOffY = constrain(gy * 0.004f, -0.10f, 0.10f);
-
-  gfx->startWrite();
-  for (int y = yMin; y <= yMax; y++) {
-    int py = ey + y;
-    float v = (float)y * invRy;
-    float vy = v;
-    float hwF;
-    if (isCapsule) {
-      float ay = fabsf((float)y);
-      if (ay <= mid) {
-        hwF = (float)rxS;
-        vy = 0.0f;
-      } else {
-        float dy = (ay - mid) / capR;
-        if (dy >= 1.0f) continue;
-        hwF = capR * sqrtf(1.0f - dy * dy);
-        vy = (y < 0) ? -dy : dy;
-      }
-    } else {
-      float vv = v * v;
-      if (vv >= 1.0f) continue;
-      hwF = (float)rxS * sqrtf(1.0f - vv);
-      if (isCat) {
-        float taper = 1.0f - 0.16f * vv;
-        hwF *= taper;
-      }
-    }
-    int hw = (int)floorf(hwF);
-    if (hw < 1) continue;
-    int xMin = max(-hw, -ex);
-    int xMax = min(hw, (int)W - 1 - ex);
-    float invHw = (hwF > 0.5f) ? (1.0f / hwF) : 1.0f;
-    float vy2 = vy * vy;
-    float nyLight = vy - gOffY;
-
-    for (int x = xMin; x <= xMax; x++) {
-      float u = (float)x * invHw;
-      float r2 = u * u + vy2;
-      if (r2 > 1.0f) continue;
-      int lutR = constrain((int)(r2 * 255.0f), 0, 255);
-      float nz = sqrtLut[lutR];
-      float nx = u - gOffX;
-      float ndl = (-0.18f * nx) + (-0.28f * nyLight) + (0.94f * nz);
-      if (ndl < 0.0f) ndl = 0.0f;
-      float nh = (-0.10f * nx) + (-0.20f * nyLight) + (0.974f * nz);
-      float spec = 0.0f;
-      if (nh > 0.0f) {
-        float nh2 = nh * nh;
-        float nh4 = nh2 * nh2;
-        spec = nh4 * nh4;
-      }
-      int idx = constrain((int)roundf(ndl * 182.0f + spec * 73.0f), 0, 255);
-      uint16_t col = eyeLut[idx];
-      if (r2 > 0.93f) {
-        float edge = (1.0f - r2) / 0.07f;
-        col = scale565(col, edge);
-      }
-      gfx->writePixel(ex + x, py, col);
-    }
+  if (shape == 1 && effLid > 0.98f) {
+    fCirc(ex, ey, rxS, c);
+  } else if (shape == 2 && ryS > rxS) {
+    fRect(ex - rxS, ey - ryS + rxS, ex + rxS, ey + ryS - rxS, c);
+    fCirc(ex, ey - ryS + rxS, rxS, c);
+    fCirc(ex, ey + ryS - rxS, rxS, c);
+  } else {
+    fEll(ex, ey, rxS, ryS, c);
   }
-  gfx->endWrite();
 }
 
 static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f, float lidVal = 1.0f) {
-  (void)c;
   switch (eyeShape) {
-    case 1: drawSmooth3DEye(ex, ey, sc(55, scale), sc(55, scale), 1, lidVal); break;
-    case 2: drawSmooth3DEye(ex, ey, sc(46, scale), sc(62, scale), 2, lidVal); break;
-    case 3: drawSmooth3DEye(ex, ey, sc(48, scale), sc(60, scale), 3, lidVal); break;
-    default: drawSmooth3DEye(ex, ey, sc(48, scale), sc(60, scale), 0, lidVal); break;
+    case 1: drawClassicEye(ex, ey, sc(55, scale), sc(55, scale), 1, c, lidVal); break;  // Kreis
+    case 2: drawClassicEye(ex, ey, sc(46, scale), sc(62, scale), 2, c, lidVal); break;  // Kapsel
+    case 3: drawClassicEye(ex, ey, sc(38, scale), sc(62, scale), 3, c, lidVal); break;  // Katze (schlank)
+    default: drawClassicEye(ex, ey, sc(48, scale), sc(60, scale), 0, c, lidVal); break; // Oval
   }
 }
 
@@ -1859,7 +1738,7 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es, float lidV
   uint16_t c = eyeColor();
   float ps = es;  // beide Augen exakt synchron & symmetrisch
   if (lidVal <= 0.08f) {
-    drawClosedSlit(ex, ey, sc(50, es));
+    drawClosedSlit(ex, ey, sc(50, es), c);
     return;
   }
   float ies = es * (0.55f + 0.45f * lidVal);
@@ -1893,7 +1772,7 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es, float lidV
       fLine(ex - sc(34, ies), ey + sc(34, ies), ex + sc(34, ies), ey - sc(34, ies), sc(14, ies), c);
       break;
     case E_SURPRISED:
-      drawSmooth3DEye(ex, ey, sc(54, es), sc(68, es), 0, lidVal);
+      drawClassicEye(ex, ey, sc(54, es), sc(68, es), 0, c, lidVal);
       if (lidVal > 0.40f) fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
       break;
     case E_SKEPTIC:
