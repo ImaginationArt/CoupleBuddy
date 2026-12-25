@@ -62,9 +62,9 @@ TouchDrvCST92xx touch;
 #define EYE_DIST 92
 #define EYE_RX   46
 #define EYE_RY   62
-#define BLINK_CLOSE 110
-#define BLINK_HOLD  55
-#define BLINK_OPEN  200
+#define BLINK_CLOSE 90
+#define BLINK_HOLD  45
+#define BLINK_OPEN  150
 
 struct Rgb { uint8_t r, g, b; };
 static const Rgb PALETTE[] = {
@@ -1695,94 +1695,189 @@ static void completeQuest(uint8_t kind, uint8_t slot, uint32_t now) {
 // ---------------------------------------------------- 3D-Augen, Mund & Romantische Extras
 static inline int sc(float v, float scale) { return max(1, (int)roundf(v * scale)); }
 
-static void drawCapsule(int cx, int cy, int rx, int ry, uint16_t col) {
-  if (rx < 1 || ry < 1) return;
-  if (ry <= rx) { fCirc(cx, cy, max(rx, ry), col); return; }
-  fRect(cx - rx, cy - ry + rx, cx + rx, cy + ry - rx, col);
-  fCirc(cx, cy - ry + rx, rx, col);
-  fCirc(cx, cy + ry - rx, rx, col);
-}
-static void drawDomedOval(int ex, int ey, int rx, int ry, float scale) {
-  static const float LAY_F[7] = {1.00f, 0.94f, 0.86f, 0.77f, 0.66f, 0.52f, 0.36f};
-  static const float LAY_D[7] = {0.44f, 0.60f, 0.76f, 0.92f, 1.00f, 1.00f, 1.00f};
-  static const float LAY_W[7] = {0.00f, 0.00f, 0.00f, 0.00f, 0.08f, 0.22f, 0.36f};
-  int gxOff = constrain((int)(gx * 0.16f), -sc(8, scale), sc(8, scale));
-  int gyOff = constrain((int)(gy * 0.12f), -sc(6, scale), sc(6, scale));
-  float apexX = (float)(gxOff - sc(3, scale));
-  float apexY = (float)(gyOff - sc(5, scale));
-  for (int i = 0; i < 7; i++) {
-    float t = i / 6.0f;
-    int cx = ex + (int)roundf(apexX * t);
-    int cy = ey + (int)roundf(apexY * t);
-    fEll(cx, cy, max(1, (int)roundf(rx * LAY_F[i])), max(1, (int)roundf(ry * LAY_F[i])), eyeShade(LAY_D[i], LAY_W[i]));
+static uint16_t eyeLut[256];
+static uint8_t eyeLutR = 0, eyeLutG = 0, eyeLutB = 0;
+static bool eyeLutReady = false;
+static float sqrtLut[256];
+static bool sqrtLutReady = false;
+
+static void buildEyeLut() {
+  if (!sqrtLutReady) {
+    for (int i = 0; i < 256; i++) {
+      float v = 1.0f - (float)i / 255.0f;
+      sqrtLut[i] = (v > 0.0f) ? sqrtf(v) : 0.0f;
+    }
+    sqrtLutReady = true;
   }
-  fEll(ex + sc(6, scale), ey + (int)(ry * 0.62f),
-       max(2, (int)(rx * 0.36f)), max(2, (int)(ry * 0.11f)), eyeShade(1.0f, 0.16f));
-  int hx = ex + gxOff / 2 - (int)(rx * 0.32f);
-  int hy = ey + gyOff / 2 - (int)(ry * 0.42f);
-  fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
-  fEll(hx - sc(2, scale), hy - sc(2, scale),
-       max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
-}
-static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
-  (void)c;
-  int gxOff = constrain((int)(gx * 0.16f), -sc(8, scale), sc(8, scale));
-  int gyOff = constrain((int)(gy * 0.12f), -sc(6, scale), sc(6, scale));
-  switch (eyeShape) {
-    case 1: drawDomedOval(ex, ey, sc(55, scale), sc(55, scale), scale); break;
-    case 2: {
-      static const float LAY_F[7] = {1.00f, 0.94f, 0.86f, 0.77f, 0.66f, 0.52f, 0.36f};
-      static const float LAY_D[7] = {0.44f, 0.60f, 0.76f, 0.92f, 1.00f, 1.00f, 1.00f};
-      static const float LAY_W[7] = {0.00f, 0.00f, 0.00f, 0.00f, 0.08f, 0.22f, 0.36f};
-      int rx = sc(46, scale), ry = sc(62, scale);
-      float apexX = (float)(gxOff - sc(3, scale));
-      float apexY = (float)(gyOff - sc(5, scale));
-      for (int i = 0; i < 7; i++) {
-        float t = i / 6.0f;
-        drawCapsule(ex + (int)roundf(apexX * t), ey + (int)roundf(apexY * t),
-                    max(1, (int)roundf(rx * LAY_F[i])), max(1, (int)roundf(ry * LAY_F[i])), eyeShade(LAY_D[i], LAY_W[i]));
+  Rgb c = eyeRgb();
+  if (eyeLutReady && c.r == eyeLutR && c.g == eyeLutG && c.b == eyeLutB) return;
+  eyeLutR = c.r; eyeLutG = c.g; eyeLutB = c.b;
+  float lum = (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) / 255.0f;
+  bool isWhiteLike = (lum > 0.85f);
+  for (int i = 0; i < 256; i++) {
+    float r, g, b;
+    if (i <= 180) {
+      float t = (float)i / 180.0f;
+      float m = 0.58f + 0.42f * t;
+      r = c.r * m;
+      g = c.g * m;
+      b = c.b * m;
+      if (isWhiteLike) {
+        float tint = 1.0f - t;
+        r *= (1.0f - 0.10f * tint);
+        g *= (1.0f - 0.05f * tint);
+        b = min(255.0f, b * (1.0f + 0.03f * tint));
       }
-      fEll(ex + sc(6, scale), ey + (int)(ry * 0.62f),
-           max(2, (int)(rx * 0.36f)), max(2, (int)(ry * 0.11f)), eyeShade(1.0f, 0.16f));
-      int hx = ex + gxOff / 2 - (int)(rx * 0.32f), hy = ey + gyOff / 2 - (int)(ry * 0.42f);
-      fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
-      fEll(hx - sc(2, scale), hy - sc(2, scale), max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
-      break;
+    } else {
+      float w = ((float)(i - 180) / 75.0f) * 0.42f;
+      r = c.r + (255.0f - c.r) * w;
+      g = c.g + (255.0f - c.g) * w;
+      b = c.b + (255.0f - c.b) * w;
     }
-    case 3: {
-      int rx = sc(44, scale), ry = sc(62, scale);
-      drawDomedOval(ex, ey, rx, ry, scale);
-      fEll(ex + gxOff, ey + gyOff, sc(11, scale), sc(42, scale), eyeShade(0.55f, 0.0f));
-      fEll(ex + gxOff - sc(2, scale), ey + gyOff - sc(4, scale), sc(5, scale), sc(28, scale), eyeShade(0.75f, 0.08f));
-      int hx = ex + gxOff / 2 - (int)(rx * 0.32f), hy = ey + gyOff / 2 - (int)(ry * 0.42f);
-      fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
-      fEll(hx - sc(2, scale), hy - sc(2, scale), max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
-      break;
+    eyeLut[i] = gfx->color565((uint8_t)constrain((int)roundf(r), 0, 255),
+                              (uint8_t)constrain((int)roundf(g), 0, 255),
+                              (uint8_t)constrain((int)roundf(b), 0, 255));
+  }
+  eyeLutReady = true;
+}
+
+static inline uint16_t scale565(uint16_t col, float f) {
+  int fi = constrain((int)roundf(f * 256.0f), 0, 256);
+  uint32_t r = (((col >> 11) & 0x1F) * fi) >> 8;
+  uint32_t g = (((col >> 5) & 0x3F) * fi) >> 8;
+  uint32_t b = ((col & 0x1F) * fi) >> 8;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static void drawClosedSlit(int ex, int ey, int rx) {
+  buildEyeLut();
+  uint16_t col = eyeLut[210];
+  int hr = 2;
+  int len = max(4, rx - hr);
+  fRect(ex - len, ey - hr, ex + len, ey + hr, col);
+  fCirc(ex - len, ey, hr, col);
+  fCirc(ex + len, ey, hr, col);
+}
+
+static void drawSmooth3DEye(int ex, int ey, int rx, int ry, uint8_t shape, float lidVal) {
+  buildEyeLut();
+  float effLid = constrain(lidVal, 0.0f, 1.0f);
+  int rxS = max(4, (int)roundf(rx * (1.0f + 0.07f * (1.0f - effLid))));
+  int ryS = max(3, (int)roundf(ry * effLid));
+  if (ryS <= 4) {
+    drawClosedSlit(ex, ey, rxS);
+    return;
+  }
+
+  int yMin = max(-ryS, -ey);
+  int yMax = min(ryS, (int)H - 1 - ey);
+  float invRx = 1.0f / (float)rxS;
+  float invRy = 1.0f / (float)ryS;
+  bool isCapsule = (shape == 2 && ryS > rxS);
+  bool isCat = (shape == 3);
+  float capR = (float)rxS;
+  float mid = isCapsule ? (float)(ryS - rxS) : 0.0f;
+  float gOffX = constrain(gx * 0.004f, -0.14f, 0.14f);
+  float gOffY = constrain(gy * 0.004f, -0.10f, 0.10f);
+
+  gfx->startWrite();
+  for (int y = yMin; y <= yMax; y++) {
+    int py = ey + y;
+    float v = (float)y * invRy;
+    float vy = v;
+    float hwF;
+    if (isCapsule) {
+      float ay = fabsf((float)y);
+      if (ay <= mid) {
+        hwF = (float)rxS;
+        vy = 0.0f;
+      } else {
+        float dy = (ay - mid) / capR;
+        if (dy >= 1.0f) continue;
+        hwF = capR * sqrtf(1.0f - dy * dy);
+        vy = (y < 0) ? -dy : dy;
+      }
+    } else {
+      float vv = v * v;
+      if (vv >= 1.0f) continue;
+      hwF = (float)rxS * sqrtf(1.0f - vv);
+      if (isCat) {
+        float taper = 1.0f - 0.16f * vv;
+        hwF *= taper;
+      }
     }
-    default: drawDomedOval(ex, ey, sc(48, scale), sc(60, scale), scale);
+    int hw = (int)floorf(hwF);
+    if (hw < 1) continue;
+    int xMin = max(-hw, -ex);
+    int xMax = min(hw, (int)W - 1 - ex);
+    float invHw = (hwF > 0.5f) ? (1.0f / hwF) : 1.0f;
+    float vy2 = vy * vy;
+    float nyLight = vy - gOffY;
+
+    for (int x = xMin; x <= xMax; x++) {
+      float u = (float)x * invHw;
+      float r2 = u * u + vy2;
+      if (r2 > 1.0f) continue;
+      int lutR = constrain((int)(r2 * 255.0f), 0, 255);
+      float nz = sqrtLut[lutR];
+      float nx = u - gOffX;
+      float ndl = (-0.18f * nx) + (-0.28f * nyLight) + (0.94f * nz);
+      if (ndl < 0.0f) ndl = 0.0f;
+      float nh = (-0.10f * nx) + (-0.20f * nyLight) + (0.974f * nz);
+      float spec = 0.0f;
+      if (nh > 0.0f) {
+        float nh2 = nh * nh;
+        float nh4 = nh2 * nh2;
+        spec = nh4 * nh4;
+      }
+      int idx = constrain((int)roundf(ndl * 182.0f + spec * 73.0f), 0, 255);
+      uint16_t col = eyeLut[idx];
+      if (r2 > 0.93f) {
+        float edge = (1.0f - r2) / 0.07f;
+        col = scale565(col, edge);
+      }
+      gfx->writePixel(ex + x, py, col);
+    }
+  }
+  gfx->endWrite();
+}
+
+static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f, float lidVal = 1.0f) {
+  (void)c;
+  switch (eyeShape) {
+    case 1: drawSmooth3DEye(ex, ey, sc(55, scale), sc(55, scale), 1, lidVal); break;
+    case 2: drawSmooth3DEye(ex, ey, sc(46, scale), sc(62, scale), 2, lidVal); break;
+    case 3: drawSmooth3DEye(ex, ey, sc(48, scale), sc(60, scale), 3, lidVal); break;
+    default: drawSmooth3DEye(ex, ey, sc(48, scale), sc(60, scale), 0, lidVal); break;
   }
 }
+
 static void coverTop(int ex, int cutY, int ey, float es = 1.0f) {
   fRect(ex - sc(74, es), ey - sc(108, es), ex + sc(74, es), cutY, COL_BLACK);
 }
-static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
+static void drawEye(int side, int ex, int ey, uint32_t now, float es, float lidVal = 1.0f) {
   uint16_t c = eyeColor();
-  float ps = (gx * side > 22.0f) ? (es * 0.92f) : es;
+  float ps = es;  // beide Augen exakt synchron & symmetrisch
+  if (lidVal <= 0.08f) {
+    drawClosedSlit(ex, ey, sc(50, es));
+    return;
+  }
+  float ies = es * (0.55f + 0.45f * lidVal);
   switch (cur) {
-    case E_NEUTRAL: baseEye(ex, ey, c, ps); break;
+    case E_NEUTRAL: baseEye(ex, ey, c, ps, lidVal); break;
     case E_HAPPY:
-      fEll(ex, ey + sc(12, es), sc(52, es), sc(44, es), c);
-      fEll(ex, ey + sc(34, es), sc(52, es), sc(44, es), COL_BLACK);
+      fEll(ex, ey + sc(12, ies), sc(52, ies), sc(44, ies), c);
+      fEll(ex, ey + sc(34, ies), sc(52, ies), sc(44, ies), COL_BLACK);
       break;
     case E_SQUINT: {
-      int a = ex + side * sc(36, es), tip = ex - side * sc(30, es);
-      fLine(a, ey - sc(40, es), tip, ey, sc(14, es), c);
-      fLine(tip, ey, a, ey + sc(40, es), sc(14, es), c);
+      int a = ex + side * sc(36, ies), tip = ex - side * sc(30, ies);
+      fLine(a, ey - sc(40, ies), tip, ey, sc(14, ies), c);
+      fLine(tip, ey, a, ey + sc(40, ies), sc(14, ies), c);
       break;
     }
     case E_STAR:
-      fStar(ex, ey, (50.0f + 4.0f * sinf(now / 180.0f)) * es, c);
-      fStar(ex, ey, 18.0f * es, COL_WHITE);
+      fStar(ex, ey, (50.0f + 4.0f * sinf(now / 180.0f)) * ies, c);
+      fStar(ex, ey, 18.0f * ies, COL_WHITE);
       break;
     case E_SPIRAL: {
       float ph = now * 0.0065f * side;
@@ -1794,20 +1889,20 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       break;
     }
     case E_CROSS:
-      fLine(ex - sc(34, es), ey - sc(34, es), ex + sc(34, es), ey + sc(34, es), sc(14, es), c);
-      fLine(ex - sc(34, es), ey + sc(34, es), ex + sc(34, es), ey - sc(34, es), sc(14, es), c);
+      fLine(ex - sc(34, ies), ey - sc(34, ies), ex + sc(34, ies), ey + sc(34, ies), sc(14, ies), c);
+      fLine(ex - sc(34, ies), ey + sc(34, ies), ex + sc(34, ies), ey - sc(34, ies), sc(14, ies), c);
       break;
     case E_SURPRISED:
-      drawDomedOval(ex, ey, sc(54, es), sc(68, es), es);
-      fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
+      drawSmooth3DEye(ex, ey, sc(54, es), sc(68, es), 0, lidVal);
+      if (lidVal > 0.40f) fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
       break;
     case E_SKEPTIC:
-      baseEye(ex, ey, c, ps);
-      if (side == skepSide) coverTop(ex, ey - sc(8, es), ey, es);
+      baseEye(ex, ey, c, ps, lidVal);
+      if (side == skepSide && lidVal > 0.40f) coverTop(ex, ey - sc(8, es), ey, es);
       break;
     case E_SLEEPY:
-      baseEye(ex, ey, c, ps);
-      coverTop(ex, ey + sc(8, es), ey, es);
+      baseEye(ex, ey, c, ps, lidVal);
+      if (lidVal > 0.40f) coverTop(ex, ey + sc(8, es), ey, es);
       if (side == 1) {
         int zy = ey - sc(58, es) - (int)((now / 45) % 28);
         gfx->setTextSize(3); gfx->setTextColor(c); gfx->setCursor(ex + sc(46, es), zy); gfx->print("z");
@@ -1815,34 +1910,38 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       }
       break;
     case E_ANGRY: {
-      baseEye(ex, ey, c, ps);
-      int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
-      int outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - ry, inner, ey - sc(4, es), inner, ey - ry, COL_BLACK);
-      fLine(outer, ey - sc(74, es), inner, ey - sc(38, es), sc(10, es), c);
+      baseEye(ex, ey, c, ps, lidVal);
+      if (lidVal > 0.40f) {
+        int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
+        int outer = ex + side * rx, inner = ex - side * rx;
+        fTri(outer, ey - ry, inner, ey - sc(4, es), inner, ey - ry, COL_BLACK);
+        fLine(outer, ey - sc(74, es), inner, ey - sc(38, es), sc(10, es), c);
+      }
       break;
     }
     case E_SAD: {
-      baseEye(ex, ey, c, ps);
-      int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
-      int outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - sc(6, es), inner, ey - ry, outer, ey - ry, COL_BLACK);
-      fLine(outer, ey - sc(44, es), inner, ey - sc(72, es), sc(9, es), c);
+      baseEye(ex, ey, c, ps, lidVal);
+      if (lidVal > 0.40f) {
+        int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
+        int outer = ex + side * rx, inner = ex - side * rx;
+        fTri(outer, ey - sc(6, es), inner, ey - ry, outer, ey - ry, COL_BLACK);
+        fLine(outer, ey - sc(44, es), inner, ey - sc(72, es), sc(9, es), c);
+      }
       int ty2 = ey + sc(EYE_RY - 10, es) + (int)((now / 25) % 60);
       fEll(ex + side * sc(30, es), ty2, sc(8, es), sc(12, es), gfx->color565(90, 170, 255));
       break;
     }
     case E_LOVE: {
-      float hs = (46.0f + 5.0f * sinf(now / 150.0f)) * es;
+      float hs = (46.0f + 5.0f * sinf(now / 150.0f)) * ies;
       fHeart(ex, ey, hs, gfx->color565(255, 72, 130));
       break;
     }
     case E_WINK:
-      if (side == skepSide) fArc(ex, ey + sc(14, es), sc(44, es), sc(34, es), 1.12f * PI, 1.88f * PI, sc(12, es), c);
-      else baseEye(ex, ey, c, ps * 1.05f);
+      if (side == skepSide) fArc(ex, ey + sc(14, ies), sc(44, ies), sc(34, ies), 1.12f * PI, 1.88f * PI, sc(12, ies), c);
+      else baseEye(ex, ey, c, ps * 1.05f, lidVal);
       break;
     case E_BLUSH: {
-      baseEye(ex, ey, c, ps * 0.96f);
+      baseEye(ex, ey, c, ps * 0.96f, lidVal);
       if (side == 1) {
         int dy = (int)(3.0f * sinf(now / 140.0f));
         uint16_t drop = gfx->color565(120, 220, 255);
@@ -1854,35 +1953,39 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
     }
     case E_CURIOUS:
       if (side == skepSide) {
-        baseEye(ex, ey - sc(4, es), c, ps * 1.12f);
-        fArc(ex, ey - sc(80, es), sc(32, es), sc(12, es), 1.15f * PI, 1.85f * PI, sc(7, es), c);
+        baseEye(ex, ey - sc(4, es), c, ps * 1.12f, lidVal);
+        if (lidVal > 0.40f) fArc(ex, ey - sc(80, es), sc(32, es), sc(12, es), 1.15f * PI, 1.85f * PI, sc(7, es), c);
       } else {
-        baseEye(ex, ey + sc(4, es), c, ps * 0.84f);
-        fLine(ex - sc(26, es), ey - sc(56, es), ex + sc(26, es), ey - sc(56, es), sc(7, es), c);
+        baseEye(ex, ey + sc(4, es), c, ps * 0.84f, lidVal);
+        if (lidVal > 0.40f) fLine(ex - sc(26, es), ey - sc(56, es), ex + sc(26, es), ey - sc(56, es), sc(7, es), c);
       }
       break;
     case E_LAUGH: {
       int bob = (int)(4.0f * sinf(now / 70.0f));
-      fArc(ex, ey + sc(18, es) + bob, sc(46, es), sc(36, es), 1.15f * PI, 1.85f * PI, sc(13, es), c);
+      fArc(ex, ey + sc(18, ies) + bob, sc(46, ies), sc(36, ies), 1.15f * PI, 1.85f * PI, sc(13, ies), c);
       break;
     }
     case E_SPARKLE: {
-      baseEye(ex, ey, c, ps * 1.06f);
-      int sp = sc(14, es) + (int)(4.0f * sinf(now / 120.0f + side));
-      fSparkle4(ex - sc(20, es), ey - sc(22, es), sp, COL_WHITE);
-      fSparkle4(ex + sc(22, es), ey + sc(16, es), max(6, sp - sc(5, es)), COL_WHITE);
+      baseEye(ex, ey, c, ps * 1.06f, lidVal);
+      if (lidVal > 0.35f) {
+        int sp = sc(14, es) + (int)(4.0f * sinf(now / 120.0f + side));
+        fSparkle4(ex - sc(20, es), ey - sc(22, es), sp, COL_WHITE);
+        fSparkle4(ex + sc(22, es), ey + sc(16, es), max(6, sp - sc(5, es)), COL_WHITE);
+      }
       break;
     }
     case E_EXHAUSTED: {
       int sigh = (int)(3.0f * sinf(now / 750.0f));
       int eyS = ey + sc(6, es) + sigh;
-      baseEye(ex, eyS, c, ps * 0.90f);
-      int hw = sc(68, es), hh = sc(100, es);
-      fRect(ex - hw, eyS - hh, ex + hw, eyS - sc(12, es), COL_BLACK);
-      int outer = ex + side * hw, inner = ex - side * hw;
-      fTri(inner, eyS - sc(14, es), outer, eyS + sc(8, es), outer, eyS - sc(14, es), COL_BLACK);
-      fLine(inner + side * sc(8, es), eyS - sc(8, es), outer - side * sc(6, es), eyS + sc(8, es), sc(7, es), c);
-      fArc(ex, eyS + sc(54, es), sc(42, es), sc(14, es), 0.12f * PI, 0.88f * PI, sc(5, es), gfx->color565(95, 105, 128));
+      baseEye(ex, eyS, c, ps * 0.90f, lidVal);
+      if (lidVal > 0.40f) {
+        int hw = sc(68, es), hh = sc(100, es);
+        fRect(ex - hw, eyS - hh, ex + hw, eyS - sc(12, es), COL_BLACK);
+        int outer = ex + side * hw, inner = ex - side * hw;
+        fTri(inner, eyS - sc(14, es), outer, eyS + sc(8, es), outer, eyS - sc(14, es), COL_BLACK);
+        fLine(inner + side * sc(8, es), eyS - sc(8, es), outer - side * sc(6, es), eyS + sc(8, es), sc(7, es), c);
+        fArc(ex, eyS + sc(54, es), sc(42, es), sc(14, es), 0.12f * PI, 0.88f * PI, sc(5, es), gfx->color565(95, 105, 128));
+      }
       break;
     }
     default: break;
@@ -2030,7 +2133,7 @@ static void updateFace(uint32_t now) {
 
   if (blinking) {
     uint32_t t = now - blinkT0;
-    if (t < BLINK_CLOSE) { float p = t / (float)BLINK_CLOSE; lid = 1.0f - p * p; }
+    if (t < BLINK_CLOSE) { float p = t / (float)BLINK_CLOSE; lid = 0.5f * (1.0f + cosf(p * PI)); }
     else if (t < BLINK_CLOSE + BLINK_HOLD) {
       lid = 0.0f;
       if (swapPending) {
@@ -2040,7 +2143,7 @@ static void updateFace(uint32_t now) {
       }
     } else if (t < BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN) {
       float p = (t - BLINK_CLOSE - BLINK_HOLD) / (float)BLINK_OPEN;
-      lid = 1.0f - (1.0f - p) * (1.0f - p);
+      lid = 0.5f * (1.0f - cosf(p * PI));
     } else { blinking = false; lid = 1.0f; }
   } else if (emotionsOn && !lowBattMode && (int32_t)(now - nextBlink) >= 0) {
     if (blinkable(cur)) startBlink(now);
@@ -2059,8 +2162,8 @@ static void updateFace(uint32_t now) {
     } else { tx = 0; ty = 0; }
     nextGaze = now + random(1800, 4200);
   }
-  gx += (tx - gx) * 0.12f;
-  gy += (ty - gy) * 0.12f;
+  gx += (tx - gx) * 0.10f;
+  gy += (ty - gy) * 0.10f;
 }
 
 // ---------------------------------------------------- Seiten-Renderer
@@ -2070,22 +2173,14 @@ static void drawEyesPage(uint32_t now) {
   int exR = CX + (int)roundf(EYE_DIST * es) + (int)(gx * 0.42f);
   int ey = (mouthOn ? (EYES_Y - 12) : EYES_Y) + (int)(gy * 0.34f);
 
-  drawEye(-1, exL, ey, now, es);
-  drawEye(1, exR, ey, now, es);
+  float curLid = blinking ? lid : 1.0f;
+  drawEye(-1, exL, ey, now, es, curLid);
+  drawEye(1, exR, ey, now, es, curLid);
 
   if (cur == E_BLUSH || cur == E_LOVE) {
     uint16_t pink = gfx->color565(255, 105, 150);
     fEll(exL - sc(4, es), ey + sc(66, es), sc(30, es), sc(12, es), pink);
     fEll(exR + sc(4, es), ey + sc(66, es), sc(30, es), sc(12, es), pink);
-  }
-  if (blinking && lid < 0.99f) {
-    int hw = sc(76, es), hh = sc(100, es);
-    int openH = (int)(hh * lid);
-    int top = ey - openH, bot = ey + openH;
-    fRect(exL - hw, ey - hh, exL + hw, top, COL_BLACK);
-    fRect(exL - hw, bot, exL + hw, ey + hh, COL_BLACK);
-    fRect(exR - hw, ey - hh, exR + hw, top, COL_BLACK);
-    fRect(exR - hw, bot, exR + hw, ey + hh, COL_BLACK);
   }
   if (mouthOn) drawMouthFor(CX + (int)(gx * 0.60f), MOUTH_Y + (int)(gy * 0.40f), eyeColor());
   drawAccessory(exL, exR, ey, now);
@@ -2819,7 +2914,7 @@ void loop() {
   if (heartOverlayActive && (now - heartOverlayAt > 25000)) heartOverlayActive = false;
   if (dayOverlayActive && (now - dayOverlayAt > 30000)) dayOverlayActive = false;
 
-  if (now - lastFrame < 33) return;
+  if (now - lastFrame < 20) return;
   lastFrame = now;
   updateFace(now);
   gfx->fillScreen(COL_BLACK);
