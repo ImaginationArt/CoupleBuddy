@@ -1,103 +1,214 @@
-name: CuddleBuddy bauen und Web-Flasher veroeffentlichen
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CuddleBuddy – Web-Flasher</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #140c16;
+      --card: #211525;
+      --border: #4a2d4c;
+      --rose: #ff528c;
+      --rose-soft: #ff99be;
+      --gold: #ffd059;
+      --text: #fff7fa;
+      --muted: #bfa9c2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #2c1428 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 24px; }
+    .langSwitch { display: inline-flex; gap: 6px; margin-bottom: 14px; }
+    .langSwitch button {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 999px; cursor: pointer; font-weight: 600;
+    }
+    .langSwitch button.active { background: var(--rose); color: #190812; border-color: var(--rose); }
+    h1 { font-size: 2.3rem; margin: 6px 0; letter-spacing: -0.02em; }
+    h1 span { color: var(--rose); }
+    .lead { color: var(--muted); font-size: 1.05rem; margin: 8px 0 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 16px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .flashBox { text-align: center; padding: 28px 20px; }
+    esp-web-install-button {
+      --esp-tools-button-color: #ff528c;
+      --esp-tools-button-text-color: #1a0712;
+      --esp-tools-button-border-radius: 14px;
+    }
+    .badge {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(255,82,140,0.16); color: var(--rose-soft);
+      border: 1px solid rgba(255,82,140,0.4); font-size: 0.85rem; margin-bottom: 14px;
+    }
+    h2 { font-size: 1.2rem; margin: 0 0 12px; color: var(--rose-soft); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .feat {
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 12px 14px;
+    }
+    .feat b { color: var(--gold); display: block; margin-bottom: 4px; }
+    ol { margin: 0; padding-left: 20px; line-height: 1.65; color: var(--text); }
+    .hint { color: var(--muted); font-size: 0.92rem; margin-top: 12px; }
+    .mwLink {
+      display: inline-block; width: 100%; text-align: center; text-decoration: none;
+      background: rgba(255,82,140,0.12); color: var(--text);
+      border: 1px solid var(--rose); border-radius: 12px;
+      padding: 13px 18px; font-weight: 700; font-size: 0.98rem;
+      margin-top: 12px;
+    }
+    .mwLink:hover { background: var(--rose); color: #1a0712; }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 28px; }
+    footer a { color: var(--rose-soft); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="langSwitch">
+        <button id="btnDE" class="active" onclick="setLang('de')">DE</button>
+        <button id="btnEN" onclick="setLang('en')">EN</button>
+      </div>
+      <h1>Cuddle<span>Buddy</span> ♥</h1>
+      <p class="lead" id="lead">Valentinstags-Edition für zwei runde 1,75"-AMOLED-Buddys – mit Direktfunk, Herz-Impulsen & Paar-Quests.</p>
+    </header>
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+    <section class="card flashBox">
+      <div class="badge" id="hwBadge">Waveshare ESP32-S3-Touch-AMOLED-1.75 • Ohne Bluetooth / Ohne Cloud</div>
+      <div style="margin: 14px 0;">
+        <esp-web-install-button manifest="./manifest.json">
+          <button slot="activate" style="background:#ff528c;color:#1a0712;border:none;border-radius:14px;padding:15px 30px;font-size:1.1rem;font-weight:700;cursor:pointer;">
+            ♥ CuddleBuddy installieren
+          </button>
+        </esp-web-install-button>
+      </div>
+      <p class="hint" id="browserHint">Bitte Google Chrome oder Microsoft Edge auf dem PC/Mac mit USB-C-Datenkabel verwenden.</p>
+    </section>
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+    <section class="card">
+      <h2 id="howTitle">So verbindet ihr beide Buddys in 20 Sekunden</h2>
+      <ol id="howList">
+        <li>Beide Buddys nacheinander per USB-C hier flashen.</li>
+        <li>Beim ersten Start auf jedem Buddy <b>Deutsch</b> oder <b>English</b> wählen.</li>
+        <li>Auf beiden Geräten auf die Seite <b>„WIR“</b> (oder ins Menü) wischen und <b>„Partner koppeln“</b> antippen.</li>
+        <li>Fertig! Sie koppeln sich direkt per <b>ESP-NOW</b> (~15–40 m, ganz ohne WLAN-Passwort oder App).</li>
+      </ol>
+    </section>
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
+    <section class="card">
+      <h2 id="featTitle">Highlights der Valentinstags-Edition</h2>
+      <div class="grid" id="featGrid">
+        <div class="feat"><b>3D-Augen & Schütteln</b>Plastisch gewölbte Augen in 8 Farben + Schüttel-Kringel über den IMU-Sensor.</div>
+        <div class="feat"><b>Herz-Impulse</b>Schicke „Denk an dich“, „Umarmung!“, „Vermiss dich“ oder „Zeit für uns“ direkt an den Partner.</div>
+        <div class="feat"><b>150 Paar-Tagesquests</b>3 synchronisierte tägliche Aufgaben aus 5 Themenblöcken – ganz ohne Leistungsdruck.</div>
+        <div class="feat"><b>75 Geheim-Missionen</b>Verdeckt startende Überraschungs-Aufgaben – nur für deine Augen bestimmt.</div>
+        <div class="feat"><b>36 Wochen & 12 Monate</b>Abwechslungsreiche Date-Ideen und zeitlose Monats-Highlights für das ganze Jahr.</div>
+        <div class="feat"><b>Extras & Erfolge</b>10 Paar-Level, 12 Erfolge, Roségold, Sunset, Regenbogen, Herz-Brille, Rose & Krone.</div>
+      </div>
+    </section>
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    <section class="card">
+      <h2 id="mwTitle">3D-Gehäuse auf MakerWorld</h2>
+      <p class="hint" id="mwDesc" style="margin-top:0">Die passenden 3D-Druck-Dateien für deinen CuddleBuddy findest du auf meinem MakerWorld-Profil.</p>
+      <!-- Sobald veroeffentlicht, hier direkten CuddleBuddy-Modell-Link von MakerWorld eintragen -->
+      <a class="mwLink" id="mwBtn" href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">3D-Modelle auf MakerWorld (@imagination86) ↗</a>
+    </section>
 
-      - name: Arduino CLI einrichten
-        uses: arduino/setup-arduino-cli@v2
+    <footer id="foot">Läuft 100 % lokal auf dem ESP32-S3 • Reiner Direktfunk zwischen beiden Buddys • <a href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">MakerWorld @imagination86</a></footer>
+  </div>
 
-      - name: ESP32 Core 3.3.10 und Bibliotheken installieren
-        run: |
-          arduino-cli config init
-          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32@3.3.10
-          arduino-cli lib install "GFX Library for Arduino" "SensorLib"
-
-      - name: CuddleBuddy Firmware kompilieren
-        run: |
-          arduino-cli compile \
-            --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=cdc" \
-            --export-binaries \
-            firmware/couplebuddy
-
-      - name: Web-Flasher-Seite und Manifest bauen
-        run: |
-          mkdir -p site/fw
-          cp web/index.html site/index.html
-          BUILD_DIR="firmware/couplebuddy/build/esp32.esp32.esp32s3"
-          if [ -f "$BUILD_DIR/couplebuddy.ino.merged.bin" ]; then
-            cp "$BUILD_DIR/couplebuddy.ino.merged.bin" site/fw/couplebuddy.merged.bin
-            cat > site/manifest.json << 'EOF'
-          {
-            "name": "CuddleBuddy (Valentinstag-Edition)",
-            "version": "1.0.0",
-            "new_install_prompt_erase": true,
-            "builds": [
-              {
-                "chipFamily": "ESP32-S3",
-                "parts": [
-                  { "path": "fw/couplebuddy.merged.bin", "offset": 0 }
-                ]
-              }
-            ]
-          }
-          EOF
-          else
-            cp "$BUILD_DIR/couplebuddy.ino.bootloader.bin" site/fw/bootloader.bin
-            cp "$BUILD_DIR/couplebuddy.ino.partitions.bin" site/fw/partitions.bin
-            cp "$BUILD_DIR/couplebuddy.ino.bin" site/fw/app.bin
-            BOOT_APP0=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -name "boot_app0.bin" | head -n 1)
-            cp "$BOOT_APP0" site/fw/boot_app0.bin
-            cat > site/manifest.json << 'EOF'
-          {
-            "name": "CuddleBuddy (Valentinstag-Edition)",
-            "version": "1.0.0",
-            "new_install_prompt_erase": true,
-            "builds": [
-              {
-                "chipFamily": "ESP32-S3",
-                "parts": [
-                  { "path": "fw/bootloader.bin", "offset": 0 },
-                  { "path": "fw/partitions.bin", "offset": 32768 },
-                  { "path": "fw/boot_app0.bin", "offset": 57344 },
-                  { "path": "fw/app.bin", "offset": 65536 }
-                ]
-              }
-            ]
-          }
-          EOF
-          fi
-
-      - name: GitHub Pages Artifact hochladen
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: GitHub Pages veroeffentlichen
-        id: deployment
-        uses: actions/deploy-pages@v4
+  <script>
+    const TEXT = {
+      de: {
+        lead: 'Valentinstags-Edition für zwei runde 1,75"-AMOLED-Buddys – mit Direktfunk, Herz-Impulsen & Paar-Quests.',
+        hwBadge: 'Waveshare ESP32-S3-Touch-AMOLED-1.75 • Ohne Bluetooth / Ohne Cloud',
+        btn: '♥ CuddleBuddy installieren',
+        browserHint: 'Bitte Google Chrome oder Microsoft Edge auf dem PC/Mac mit USB-C-Datenkabel verwenden.',
+        howTitle: 'So verbindet ihr beide Buddys in 20 Sekunden',
+        how: [
+          'Beide Buddys nacheinander per USB-C hier flashen.',
+          'Beim ersten Start auf jedem Buddy <b>Deutsch</b> oder <b>English</b> wählen.',
+          'Auf beiden Geräten auf die Seite <b>„WIR“</b> (oder ins Menü) wischen und <b>„Partner koppeln“</b> antippen.',
+          'Fertig! Sie koppeln sich direkt per <b>ESP-NOW</b> (~15–40 m, ganz ohne WLAN-Passwort oder App).'
+        ],
+        featTitle: 'Highlights der Valentinstags-Edition',
+        feats: [
+          ['3D-Augen & Schütteln', 'Plastisch gewölbte Augen in 8 Farben + Schüttel-Kringel über den IMU-Sensor.'],
+          ['Herz-Impulse', 'Schicke „Denk an dich“, „Umarmung!“, „Vermiss dich“ oder „Zeit für uns“ direkt an den Partner.'],
+          ['150 Paar-Tagesquests', '3 synchronisierte tägliche Aufgaben aus 5 Themenblöcken – ganz ohne Leistungsdruck.'],
+          ['75 Geheim-Missionen', 'Verdeckt startende Überraschungs-Aufgaben – nur für deine Augen bestimmt.'],
+          ['36 Wochen & 12 Monate', 'Abwechslungsreiche Date-Ideen und zeitlose Monats-Highlights für das ganze Jahr.'],
+          ['Extras & Erfolge', '10 Paar-Level, 12 Erfolge, Roségold, Sunset, Regenbogen, Herz-Brille, Rose & Krone.']
+        ],
+        foot: 'Läuft 100 % lokal auf dem ESP32-S3 • Reiner Direktfunk zwischen beiden Buddys • <a href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">MakerWorld @imagination86</a>',
+        mwTitle: '3D-Gehäuse auf MakerWorld',
+        mwDesc: 'Die passenden 3D-Druck-Dateien für deinen CuddleBuddy findest du auf meinem MakerWorld-Profil.',
+        mwBtn: '3D-Modelle auf MakerWorld (@imagination86) ↗',
+        mwUrl: 'https://makerworld.com/de/@imagination86'
+      },
+      en: {
+        lead: "Valentine's Edition for two round 1.75\" AMOLED Buddys – direct link, heart impulses & couple quests.",
+        hwBadge: 'Waveshare ESP32-S3-Touch-AMOLED-1.75 • No Bluetooth / No Cloud',
+        btn: '♥ Install CuddleBuddy',
+        browserHint: 'Use Google Chrome or Microsoft Edge on desktop with a USB-C data cable.',
+        howTitle: 'Pair both Buddys in 20 seconds',
+        how: [
+          'Flash both Buddys one by one over USB-C right here.',
+          'On first boot, pick <b>Deutsch</b> or <b>English</b> on each Buddy.',
+          'Swipe to the <b>"US"</b> page (or Menu) on both devices and tap <b>"Pair Partner"</b>.',
+          'Done! They link directly via <b>ESP-NOW</b> (~15–40 m, no Wi-Fi password or app needed).'
+        ],
+        featTitle: "Valentine's Edition Highlights",
+        feats: [
+          ['3D Eyes & Shake', 'Glossy domed eyes in 8 colors + shake-to-dizzy spirals via the onboard IMU.'],
+          ['Heart Impulses', 'Send "Thinking of you", "Big Hug!", "Miss you", or "Us Time" straight to your partner.'],
+          ['150 Daily Couple Quests', '3 synced daily quests from 5 themes – zero pressure, just cozy moments.'],
+          ['75 Secret Missions', 'Privacy-covered surprise missions meant only for your eyes.'],
+          ['36 Weekly & 12 Monthly', 'Fresh date-night ideas and timeless year-round monthly highlights.'],
+          ['Extras & Achievements', '10 couple levels, 12 achievements, Rose Gold, Sunset, Rainbow, Heart Glasses, Rose & Crown.']
+        ],
+        foot: 'Runs 100% locally on ESP32-S3 • Direct radio link between both Buddys • <a href="https://makerworld.com/en/@imagination86" target="_blank" rel="noopener">MakerWorld @imagination86</a>',
+        mwTitle: '3D-Printable Case on MakerWorld',
+        mwDesc: 'Find the matching 3D-printable shell and files for your CuddleBuddy on my MakerWorld profile.',
+        mwBtn: '3D Models on MakerWorld (@imagination86) ↗',
+        mwUrl: 'https://makerworld.com/en/@imagination86'
+      }
+    };
+    function setLang(l) {
+      const t = TEXT[l] || TEXT.de;
+      document.documentElement.lang = l;
+      document.getElementById('btnDE').classList.toggle('active', l === 'de');
+      document.getElementById('btnEN').classList.toggle('active', l === 'en');
+      document.getElementById('lead').textContent = t.lead;
+      document.getElementById('hwBadge').textContent = t.hwBadge;
+      const act = document.querySelector('esp-web-install-button button[slot="activate"]');
+      if (act) act.textContent = t.btn;
+      document.getElementById('browserHint').textContent = t.browserHint;
+      document.getElementById('howTitle').textContent = t.howTitle;
+      document.getElementById('howList').innerHTML = t.how.map(x => `<li>${x}</li>`).join('');
+      document.getElementById('featTitle').textContent = t.featTitle;
+      document.getElementById('featGrid').innerHTML = t.feats.map(([h, p]) => `<div class="feat"><b>${h}</b>${p}</div>`).join('');
+      document.getElementById('mwTitle').textContent = t.mwTitle;
+      document.getElementById('mwDesc').textContent = t.mwDesc;
+      const mwBtn = document.getElementById('mwBtn');
+      if (mwBtn) { mwBtn.textContent = t.mwBtn; mwBtn.href = t.mwUrl; }
+      document.getElementById('foot').innerHTML = t.foot;
+    }
+  </script>
+</body>
+</html>
